@@ -38,12 +38,20 @@ def _define_seed(
     seed_variables: Union[str, int, List[Union[str, int]]],
     how: str = "add",
 ) -> int:
+    # ``index`` is the positional (iloc) row position, not an index label.
+    # Using positional access keeps this correct when the dataframe has
+    # duplicate index labels, where ``X.loc[label, ...]`` would select
+    # every row sharing that label instead of a single observation.
+    if isinstance(seed_variables, (str, int)):
+        seed_variables = [seed_variables]
+    seed_values = X[seed_variables].iloc[index]
+
     # determine seed by adding or multiplying the value of 1 or
     # more variables
     if how == "add":
-        internal_seed = int(np.round(X.loc[index, seed_variables].sum(), 0))
+        internal_seed = int(np.round(seed_values.sum(), 0))
     elif how == "multiply":
-        internal_seed = int(np.round(X.loc[index, seed_variables].product(), 0))
+        internal_seed = int(np.round(seed_values.product(), 0))
     return internal_seed
 
 
@@ -267,12 +275,21 @@ class RandomSampleImputer(BaseImputer):
         elif self.seed == "observation" and self.random_state:
             for feature in self.variables_:
                 if X[feature].isnull().sum() > 0:
+                    feature_position = X.columns.get_loc(feature)
 
-                    # loop over each observation with missing data
-                    for i in X[X[feature].isnull()].index:
+                    # Loop over the positional row positions of observations
+                    # with missing data. Positional access (rather than index
+                    # labels) ensures that, with duplicate index labels, each
+                    # missing value is seeded from, and written back to, its
+                    # own observation only.
+                    missing_positions = np.flatnonzero(X[feature].isnull().to_numpy())
+                    for row_position in missing_positions:
                         # find the seed using additional variables
                         internal_seed = _define_seed(
-                            X, i, self.random_state, how=self.seeding_method
+                            X,
+                            int(row_position),
+                            self.random_state,
+                            how=self.seeding_method,
                         )
 
                         # extract 1 value at random
@@ -284,7 +301,7 @@ class RandomSampleImputer(BaseImputer):
                         random_sample = random_sample.values[0]
 
                         # replace the missing data point
-                        X.loc[i, feature] = random_sample
+                        X.iat[row_position, feature_position] = random_sample
         return X
 
     def _more_tags(self):

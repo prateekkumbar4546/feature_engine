@@ -67,6 +67,34 @@ def test_general_seed_plus_automatically_select_variables(df_na):
     pd.testing.assert_frame_equal(X_transformed, ref, check_dtype=False)
 
 
+def test_seed_per_observation_with_duplicate_index_labels():
+    # Regression test for issue #1141: with duplicate index labels and
+    # seed="observation", transform used to raise
+    # TypeError: int() argument must be ... not 'Series', because
+    # label-based .loc selection returned every row sharing the label.
+    train = pd.DataFrame(
+        {"income": [100.0, 200.0, 300.0, 400.0], "seed_col": [1, 2, 3, 4]}
+    )
+    test = pd.DataFrame(
+        {"income": [np.nan, 999.0, 300.0], "seed_col": [1, 2, 3]},
+        index=[0, 0, 1],
+    )
+
+    imputer = RandomSampleImputer(
+        variables=["income"], random_state=["seed_col"], seed="observation"
+    )
+    X_transformed = imputer.fit(train).transform(test)
+
+    # the missing value is imputed from the training set using its own
+    # observation's seed, the original (duplicate) index is preserved, and
+    # the non-missing values sharing an index label are left unchanged
+    ref = pd.DataFrame(
+        {"income": [200.0, 999.0, 300.0], "seed_col": [1, 2, 3]},
+        index=[0, 0, 1],
+    )
+    pd.testing.assert_frame_equal(X_transformed, ref)
+
+
 def test_seed_per_observation_and_multiple_variables_in_random_state(df_na):
     # test case 2: imputer seed per observation using multiple variables to determine
     # the random_state
