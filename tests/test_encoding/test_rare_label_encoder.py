@@ -512,6 +512,25 @@ def test_variables_cast_as_category_with_na_in_fit(df_enc_big):
     pd.testing.assert_frame_equal(encoder.transform(t), tt, check_categorical=False)
 
 
+def test_transform_when_replace_with_is_already_a_category():
+    X = pd.DataFrame(
+        {
+            "cat": pd.Categorical(
+                ["a", "a", "Rare", "b"], categories=["a", "b", "Rare"]
+            )
+        }
+    )
+    encoder = RareLabelEncoder(tol=0.3, n_categories=1, variables=["cat"]).fit(X)
+
+    transformed = encoder.transform(X)
+    assert transformed["cat"].tolist() == ["a", "a", "Rare", "Rare"]
+    assert transformed["cat"].dtype == "category"
+
+    # Transforming an already transformed frame should also work.
+    transformed_twice = encoder.transform(transformed)
+    assert transformed_twice["cat"].tolist() == ["a", "a", "Rare", "Rare"]
+
+
 def test_inverse_transform_raises_not_implemented_error(df_enc_big):
     enc = RareLabelEncoder().fit(df_enc_big)
     with pytest.raises(NotImplementedError):
